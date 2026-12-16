@@ -1,24 +1,41 @@
+---
+title: Interview Sarthi
+emoji: 🎯
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+pinned: false
+app_port: 7860
+---
+
 # 🎯 Interview Sarthi
 
-**Interview Sarthi** is an AI-powered Technical Screening, Real-Time Live Coding, and Behavioral Proctoring platform built with Streamlit, Groq Llama 3.3, OpenCV, and multi-language live compilation.
+**Interview Sarthi** is a full-stack **React 19 + FastAPI** AI Technical Interviewer, **645+ DSA & Domain Question Engine**, Real-Time Multi-Language Live Compiler, and Behavioral Telemetry Platform — ready for **Vercel**, **Hugging Face Spaces**, **Render**, and local runs.
 
-## Key Features
+## Key Capabilities
 
-- **Guided Interview Pipeline (`🎯 Guided Interview`)**:
-  - **ATS Resume Gateway**: Parses PDF resumes and scores alignment against target roles.
-  - **Flexible Tracks**: Hybrid (Verbal + Live Coding), Technical Verbal Only, or Live Coding Assessment Only.
-  - **Customizable Question Options**: Choose AI Personalized (Resume + Role), Curated Question Bank, or Custom Queued Questions, plus Difficulty, Round Count, and Timer settings.
-  - **Simultaneous Voice + AI Proctoring** (with a **Typed Response** quiet mode fallback).
-- **Live Coding Studio (`💻 Live Coding Studio`)**:
-  - Real-time execution across **Python**, **JavaScript (Node.js)**, **Java**, **C++**, and **SQL (SQLite3)** with custom `stdin`, execution latency metrics, and automated test-case verification.
-  - **Sarthi AI Copilot**: Progressive hints, error debugging, complexity analysis (`Time`/`Space`), and AI-generated coding problems.
-- **Question Studio (`📚 Question Studio`)**:
-  - Browse, search, add, or delete role-based technical questions (`questions.json`) and custom coding challenges (`coding_problems.json`).
-- **360° Performance Audit Dashboard**:
-  - Real-time Competency Radar, Round-by-Round telemetry, Vocal Fluency analysis, and downloadable Markdown reports.
+- **🔐 Candidate Authentication & Telemetry Vault**: SQLite-backed registration, PBKDF2-HMAC-SHA256 login, 1-click Demo Sandbox access, and persisted score history.
+- **⚛️ React 19 Heavy Animated Canvas Engine**: 60 FPS interactive Neural Mesh, Matrix Stream, and Quantum Wave background modes.
+- **📚 645+ DSA & Domain Question Bank**: 235+ DSA questions across 7 topics + 410+ Domain questions across 14 engineering tracks, plus custom verbal & coding builders and instant randomization.
+- **💻 Real-Time Live Coding Studio**: Execute Python, JavaScript (Node.js), Java, C++, and SQL (SQLite3) with custom `stdin`, automated test-case grading, and Groq Llama 3.3 Complexity Copilot.
+- **🎯 Guided Interview Pipeline**: Resume PDF ATS scanner, browser WebRTC camera & Web Speech voice capture (plus quiet text fallback), live coding rounds, 360° SVG Competency Radar, and downloadable Markdown reports.
 
-## Running Locally
+## Run Locally
 
 ```bash
-venv\Scripts\streamlit.exe run app.py
+# 1. Build React frontend (once, or whenever frontend changes)
+cd frontend
+npm install
+npm run build
+cd ..
+
+# 2. Start unified Interview Sarthi server (serves React UI + FastAPI /api)
+.\venv\Scripts\python.exe server.py
+# Open http://localhost:7860
 ```
+
+## Deploy
+
+- **Vercel**: Configured via `vercel.json` (Vercel Services Beta: React Vite frontend + FastAPI `server:app` backend).
+- **Hugging Face Spaces**: Push repository to a Docker Space (`sdk: docker`, `app_port: 7860` via `Dockerfile`).
+- **Render**: Connect repo with `render.yaml` (or Docker) and set `GROQ_API_KEY`.
