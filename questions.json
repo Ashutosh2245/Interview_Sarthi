@@ -118,5 +118,26 @@
     "Why do you want to join our company specifically?",
     "Tell me about a project you are most proud of and your role in it.",
     "How do you handle feedback or criticism from your seniors?"
+  ],
+  "System Design & Architecture": [
+    "Design a URL Shortener like Bitly supporting 100M daily active users.",
+    "How would you design a distributed rate limiter for an API gateway?",
+    "Explain Consistent Hashing and how it minimizes cache invalidation.",
+    "Design a real-time notification system for a multi-tenant SaaS app.",
+    "Compare Event-Driven Architecture with Request-Response microservices."
+  ],
+  "AI / GenAI Engineer": [
+    "Explain Retrieval-Augmented Generation (RAG) and how you evaluate retrieval quality.",
+    "How do you reduce hallucinations in production LLM applications?",
+    "Compare LoRA / QLoRA fine-tuning with full fine-tuning and prompt engineering.",
+    "Explain how Multi-Head Self-Attention works in Transformer architectures.",
+    "How would you optimize LLM inference latency and token cost at scale?"
+  ],
+  "Cloud & DevOps Engineer": [
+    "Explain the difference between Docker containers and Virtual Machines.",
+    "How does Kubernetes Pod scheduling and Horizontal Pod Autoscaling work?",
+    "Design a zero-downtime CI/CD deployment pipeline (Blue-Green vs Canary).",
+    "How do you secure secrets and IAM permissions in a cloud environment?",
+    "Explain Infrastructure as Code (IaC) and how Terraform manages state."
   ]
 }
