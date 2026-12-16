@@ -4,3 +4,4 @@ __pycache__/
 *.wav
 temp_audio/
 *.log
+sarthi_users.db
