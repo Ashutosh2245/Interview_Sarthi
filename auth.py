@@ -4,10 +4,22 @@ import os
 import re
 import secrets
 import sqlite3
+import tempfile
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "sarthi_users.db")
+
+def _resolve_db_path() -> str:
+    env_path = os.getenv("SARTHI_DB_PATH")
+    if env_path:
+        return env_path
+    local_dir = os.path.dirname(os.path.abspath(__file__))
+    if not os.getenv("VERCEL") and os.access(local_dir, os.W_OK):
+        return os.path.join(local_dir, "sarthi_users.db")
+    return os.path.join(tempfile.gettempdir(), "sarthi_users.db")
+
+
+DB_PATH = _resolve_db_path()
 
 
 def _get_conn() -> sqlite3.Connection:
