@@ -1,7 +1,15 @@
+const DEFAULT_REMOTE_API = "https://interview-sarthi.onrender.com";
+
 export function getApiBase() {
+  if (import.meta.env.VITE_API_BASE) {
+    return import.meta.env.VITE_API_BASE.replace(/\/+$/, "");
+  }
   const saved = localStorage.getItem("sarthi_api_base");
   if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
-  return (import.meta.env.VITE_API_BASE || "").replace(/\/+$/, "");
+  if (typeof window !== "undefined" && window.location.hostname.endsWith(".hf.space")) {
+    return DEFAULT_REMOTE_API;
+  }
+  return "";
 }
 
 export function setApiBase(url) {
