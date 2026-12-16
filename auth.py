@@ -1,0 +1,246 @@
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import sqlite3
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Tuple
+
+DB_PATH = os.path.join(os.path.dirname(__file__), "sarthi_users.db")
+
+
+def _get_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_auth_db() -> None:
+    """Initializes SQLite tables for Interview Sarthi users and interview history."""
+    conn = _get_conn()
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+                username TEXT UNIQUE NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                salt TEXT NOT NULL,
+                target_role TEXT DEFAULT 'Software Engineer',
+                experience_level TEXT DEFAULT 'Fresher / Student',
+                created_at TEXT NOT NULL,
+                last_login TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS interview_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                target_role TEXT NOT NULL,
+                track TEXT NOT NULL,
+                rounds_count INTEGER NOT NULL,
+                tech_score REAL NOT NULL,
+                focus_score REAL NOT NULL,
+                fluency_score REAL NOT NULL,
+                ats_score REAL NOT NULL,
+                integrity_score REAL NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            );
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _hash_password(password: str, salt: Optional[str] = None) -> Tuple[str, str]:
+    if not salt:
+        salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000)
+    return dk.hex(), salt
+
+
+def verify_password(password: str, stored_hash: str, salt: str) -> bool:
+    candidate_hash, _ = _hash_password(password, salt)
+    return hmac.compare_digest(candidate_hash, stored_hash)
+
+
+def register_user(
+    full_name: str,
+    username: str,
+    email: str,
+    password: str,
+    target_role: str = "Software Engineer",
+    experience_level: str = "Fresher / Student",
+) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+    """Registers a new Interview Sarthi account with validation."""
+    init_auth_db()
+
+    full_name = full_name.strip()
+    username = username.strip().lower()
+    email = email.strip().lower()
+
+    if len(full_name) < 2:
+        return False, "Full name must be at least 2 characters.", None
+    if not re.match(r"^[a-z0-9_]{3,24}$", username):
+        return False, "Username must be 3-24 characters (letters, numbers, underscore).", None
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+        return False, "Please enter a valid email address.", None
+    if len(password) < 6:
+        return False, "Password must be at least 6 characters.", None
+
+    pw_hash, salt = _hash_password(password)
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    conn = _get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO users (full_name, username, email, password_hash, salt, target_role, experience_level, created_at, last_login)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (full_name, username, email, pw_hash, salt, target_role.strip() or "Software Engineer", experience_level, now, now),
+        )
+        conn.commit()
+        user_id = cur.lastrowid
+        user = get_user_by_id(user_id)
+        return True, "Account created! Welcome to Interview Sarthi.", user
+    except sqlite3.IntegrityError as exc:
+        msg = str(exc).lower()
+        if "username" in msg:
+            return False, "That username is already taken.", None
+        if "email" in msg:
+            return False, "An account with this email already exists.", None
+        return False, "Registration failed due to duplicate credentials.", None
+    finally:
+        conn.close()
+
+
+def authenticate_user(identifier: str, password: str) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+    """Authenticates a user by username or email."""
+    init_auth_db()
+    ident = identifier.strip().lower()
+    if not ident or not password:
+        return False, "Enter both username/email and password.", None
+
+    conn = _get_conn()
+    try:
+        row = conn.execute(
+            "SELECT * FROM users WHERE username = ? OR email = ?",
+            (ident, ident),
+        ).fetchone()
+        if not row:
+            return False, "Account not found. Please check your credentials or register.", None
+        if not verify_password(password, row["password_hash"], row["salt"]):
+            return False, "Incorrect password. Please try again.", None
+
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute("UPDATE users SET last_login = ? WHERE id = ?", (now, row["id"]))
+        conn.commit()
+        user_dict = dict(row)
+        user_dict["last_login"] = now
+        user_dict.pop("password_hash", None)
+        user_dict.pop("salt", None)
+        return True, f"Welcome back, {row['full_name']}!", user_dict
+    finally:
+        conn.close()
+
+
+def get_user_by_id(user_id: int) -> Optional[Dict[str, Any]]:
+    init_auth_db()
+    conn = _get_conn()
+    try:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d.pop("password_hash", None)
+        d.pop("salt", None)
+        return d
+    finally:
+        conn.close()
+
+
+def ensure_demo_user() -> Dict[str, Any]:
+    """Creates or retrieves a local demo account for 1-click preview."""
+    init_auth_db()
+    ok, _, user = authenticate_user("demo_sarthi", "Sarthi@2026")
+    if ok and user:
+        return user
+    _, _, created = register_user(
+        full_name="Demo Candidate",
+        username="demo_sarthi",
+        email="demo@interviewsarthi.ai",
+        password="Sarthi@2026",
+        target_role="Full Stack & AI Engineer",
+        experience_level="Junior (1-2Y)",
+    )
+    return created or {
+        "id": 0,
+        "full_name": "Demo Candidate",
+        "username": "demo_sarthi",
+        "email": "demo@interviewsarthi.ai",
+        "target_role": "Full Stack & AI Engineer",
+        "experience_level": "Junior (1-2Y)",
+    }
+
+
+def save_interview_record(
+    user_id: int,
+    target_role: str,
+    track: str,
+    rounds_count: int,
+    tech_score: float,
+    focus_score: float,
+    fluency_score: float,
+    ats_score: float,
+    integrity_score: float,
+) -> None:
+    """Stores completed interview telemetry for the authenticated user."""
+    if not user_id:
+        return
+    init_auth_db()
+    conn = _get_conn()
+    try:
+        conn.execute(
+            """
+            INSERT INTO interview_records
+            (user_id, target_role, track, rounds_count, tech_score, focus_score, fluency_score, ats_score, integrity_score, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                target_role,
+                track,
+                rounds_count,
+                round(float(tech_score), 1),
+                round(float(focus_score), 1),
+                round(float(fluency_score), 1),
+                round(float(ats_score), 1),
+                round(float(integrity_score), 1),
+                datetime.now().strftime("%Y-%m-%d %H:%M"),
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_user_history(user_id: int) -> List[Dict[str, Any]]:
+    """Fetches past interview attempts for a user, newest first."""
+    if not user_id:
+        return []
+    init_auth_db()
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM interview_records WHERE user_id = ? ORDER BY id DESC LIMIT 25",
+            (user_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
