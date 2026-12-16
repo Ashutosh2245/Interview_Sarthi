@@ -1,4 +1,4 @@
-const DEFAULT_REMOTE_API = "https://interview-sarthi.onrender.com";
+const DEFAULT_REMOTE_API = "https://interview-sarthi-r0w5.onrender.com";
 
 export function getApiBase() {
   if (import.meta.env.VITE_API_BASE) {
