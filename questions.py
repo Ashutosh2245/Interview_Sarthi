@@ -2,20 +2,33 @@ import json
 import logging
 import os
 import random
+import shutil
+import tempfile
 from typing import Any, Dict, List, Optional
 from groq import Groq
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-QUESTIONS_FILE = os.path.join(os.path.dirname(__file__), "questions.json")
-CODING_PROBLEMS_FILE = os.path.join(os.path.dirname(__file__), "coding_problems.json")
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+QUESTIONS_FILE = os.path.join(_BASE_DIR, "questions.json")
+CODING_PROBLEMS_FILE = os.path.join(_BASE_DIR, "coding_problems.json")
+
+
+def _writable_json_path(base_path: str, filename: str) -> str:
+    if not os.getenv("VERCEL") and os.access(_BASE_DIR, os.W_OK):
+        return base_path
+    tmp_path = os.path.join(tempfile.gettempdir(), f"sarthi_{filename}")
+    if not os.path.exists(tmp_path) and os.path.exists(base_path):
+        shutil.copy2(base_path, tmp_path)
+    return tmp_path
 
 
 def load_questions_db() -> Dict[str, List[str]]:
     """Loads curated and custom verbal/DSA/domain questions from questions.json."""
+    target = _writable_json_path(QUESTIONS_FILE, "questions.json")
     try:
-        with open(QUESTIONS_FILE, "r", encoding="utf-8") as f:
+        with open(target, "r", encoding="utf-8") as f:
             return json.load(f)
     except Exception as exc:
         logger.error(f"Failed loading questions.json: {exc}")
@@ -23,9 +36,10 @@ def load_questions_db() -> Dict[str, List[str]]:
 
 
 def save_questions_db(db: Dict[str, List[str]]) -> bool:
-    """Persists question bank updates to questions.json."""
+    """Persists question bank updates to questions.json (or /tmp on read-only serverless)."""
+    target = _writable_json_path(QUESTIONS_FILE, "questions.json")
     try:
-        with open(QUESTIONS_FILE, "w", encoding="utf-8") as f:
+        with open(target, "w", encoding="utf-8") as f:
             json.dump(db, f, indent=2, ensure_ascii=False)
         return True
     except Exception as exc:
@@ -108,8 +122,9 @@ def delete_custom_question(role: str, question_text: str) -> bool:
 
 def load_coding_problems() -> List[Dict[str, Any]]:
     """Loads coding and SQL problems from coding_problems.json."""
+    target = _writable_json_path(CODING_PROBLEMS_FILE, "coding_problems.json")
     try:
-        with open(CODING_PROBLEMS_FILE, "r", encoding="utf-8") as f:
+        with open(target, "r", encoding="utf-8") as f:
             return json.load(f)
     except Exception as exc:
         logger.error(f"Failed loading coding_problems.json: {exc}")
@@ -120,8 +135,9 @@ def save_custom_coding_problem(problem: Dict[str, Any]) -> bool:
     """Appends a custom coding problem to coding_problems.json."""
     problems = load_coding_problems()
     problems.append(problem)
+    target = _writable_json_path(CODING_PROBLEMS_FILE, "coding_problems.json")
     try:
-        with open(CODING_PROBLEMS_FILE, "w", encoding="utf-8") as f:
+        with open(target, "w", encoding="utf-8") as f:
             json.dump(problems, f, indent=2, ensure_ascii=False)
         return True
     except Exception as exc:
