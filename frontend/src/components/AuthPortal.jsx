@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Shield, Sparkles, UserPlus, LogIn, Zap } from "lucide-react";
-import { api } from "../api";
+import { Shield, Sparkles, UserPlus, LogIn, Zap, Link2 } from "lucide-react";
+import { api, getApiBase, setApiBase } from "../api";
 
 export default function AuthPortal({ stats, onAuthenticated }) {
   const [tab, setTab] = useState("login");
@@ -13,6 +13,8 @@ export default function AuthPortal({ stats, onAuthenticated }) {
   );
   const [showGoogleSetup, setShowGoogleSetup] = useState(false);
   const [manualClientId, setManualClientId] = useState("");
+  const [backendOffline, setBackendOffline] = useState(false);
+  const [apiBaseInput, setApiBaseInput] = useState(() => getApiBase());
   const googleBtnRef = useRef(null);
 
   // Login state
@@ -30,6 +32,11 @@ export default function AuthPortal({ stats, onAuthenticated }) {
 
   useEffect(() => {
     api
+      .health()
+      .then(() => setBackendOffline(false))
+      .catch(() => setBackendOffline(true));
+
+    api
       .googleConfig()
       .then((cfg) => {
         if (cfg?.enabled && cfg?.client_id) {
@@ -38,6 +45,11 @@ export default function AuthPortal({ stats, onAuthenticated }) {
       })
       .catch(() => {});
   }, []);
+
+  const handleSaveApiBase = () => {
+    setApiBase(apiBaseInput);
+    window.location.reload();
+  };
 
   useEffect(() => {
     if (!googleClientId) return;
@@ -214,6 +226,38 @@ export default function AuthPortal({ stats, onAuthenticated }) {
               Continue with Google, sign in with your account, or use Demo Sandbox.
             </p>
           </div>
+
+          {backendOffline && (
+            <div
+              style={{
+                padding: 12,
+                borderRadius: 10,
+                background: "rgba(245, 158, 11, 0.12)",
+                border: "1px solid rgba(245, 158, 11, 0.45)",
+                marginBottom: 14,
+                fontSize: "0.82rem",
+              }}
+            >
+              <div style={{ fontWeight: 700, color: "#FCD34D", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
+                <Link2 size={14} /> Connect Render Backend API (Static Space Mode)
+              </div>
+              <div style={{ color: "#CBD5E1", marginBottom: 8 }}>
+                Running on a static host? Paste your free Render backend URL (e.g. <code>https://interview-sarthi.onrender.com</code>):
+              </div>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  className="input"
+                  value={apiBaseInput}
+                  onChange={(e) => setApiBaseInput(e.target.value)}
+                  placeholder="https://interview-sarthi.onrender.com"
+                  style={{ fontSize: "0.8rem", padding: "7px 9px" }}
+                />
+                <button type="button" className="btn btn-amber" onClick={handleSaveApiBase}>
+                  Connect
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Google Sign-In Section */}
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, marginBottom: 16 }}>

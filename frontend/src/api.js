@@ -1,4 +1,14 @@
-const API_BASE = import.meta.env.VITE_API_BASE || "";
+export function getApiBase() {
+  const saved = localStorage.getItem("sarthi_api_base");
+  if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
+  return (import.meta.env.VITE_API_BASE || "").replace(/\/+$/, "");
+}
+
+export function setApiBase(url) {
+  const clean = (url || "").trim().replace(/\/+$/, "");
+  if (clean) localStorage.setItem("sarthi_api_base", clean);
+  else localStorage.removeItem("sarthi_api_base");
+}
 
 function getHeaders(isJson = true) {
   const headers = {};
@@ -9,7 +19,7 @@ function getHeaders(isJson = true) {
 }
 
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, options);
+  const res = await fetch(`${getApiBase()}${path}`, options);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.detail || data.message || `Request failed (${res.status})`);

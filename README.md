@@ -3,34 +3,31 @@ title: Interview Sarthi
 emoji: 🎯
 colorFrom: blue
 colorTo: indigo
-sdk: docker
+sdk: static
+app_build_command: cd frontend && npm install && npm run build
+app_file: frontend/dist/index.html
 pinned: false
-app_port: 7860
 ---
 
 # 🎯 Interview Sarthi
 
-**Interview Sarthi** is a full-stack **React 19 + FastAPI** AI Technical Interviewer, **645+ DSA & Domain Question Engine**, Real-Time Multi-Language Live Compiler, and Google OAuth Platform — ready for **Render** and **Hugging Face Spaces**.
+**Interview Sarthi** is a full-stack **React 19 + FastAPI** AI Technical Interviewer, **645+ DSA & Domain Question Engine**, Real-Time Multi-Language Live Compiler, and Google OAuth Platform.
 
-## Environment Variables
+## 100% Free Cloud Hosting Architecture
 
-- `GROQ_API_KEY`: Your Groq API key (auto-discovers available chat models on your account such as `openai/gpt-oss-120b` / `qwen/qwen3.8-27b`).
-- `GOOGLE_CLIENT_ID`: Google OAuth 2.0 Web Client ID (for **Continue with Google**). In Google Cloud Console → *Authorized JavaScript origins*, add:
-  - `http://localhost:7860` (local)
-  - `https://<your-app>.onrender.com` (Render)
-  - `https://<your-space>.hf.space` (Hugging Face Spaces direct URL)
+1. **Render (Free Web Service)** — Hosts the FastAPI backend (`server.py`, Live Compiler, Groq AI, Google OAuth verification, SQLite, and built React SPA):
+   - Connect repo via `render.yaml` (or Web Service).
+   - Set environment variables: `GROQ_API_KEY`, `GOOGLE_CLIENT_ID`.
+2. **Hugging Face Spaces (Free `sdk: static`)** — Serves the React frontend for free via HF CDN:
+   - Create a Space with **Static** SDK (`sdk: static`).
+   - Add Space variable `VITE_API_BASE=https://<your-render-app>.onrender.com` (or connect your Render URL directly inside the Auth Portal UI).
 
-## Deploy on Render
+## Google OAuth Authorized JavaScript Origins
 
-1. Connect your repository on Render → **New Blueprint** (uses `render.yaml`) or **Web Service**.
-2. Add `GROQ_API_KEY` and `GOOGLE_CLIENT_ID` under **Environment**.
-3. Render automatically builds `frontend/dist` and starts `uvicorn server:app --host 0.0.0.0 --port $PORT`.
-
-## Deploy on Hugging Face Spaces
-
-1. Create a new Space with **Docker** SDK (`Blank`).
-2. Push this repo (the YAML header above configures `sdk: docker` and `app_port: 7860`, built by `Dockerfile`).
-3. Add `GROQ_API_KEY` and `GOOGLE_CLIENT_ID` under **Settings → Variables and secrets**.
+Add your live URLs in Google Cloud Console → *Credentials → OAuth 2.0 Client IDs*:
+- `http://localhost:7860`
+- `https://<your-render-app>.onrender.com`
+- `https://<your-hf-username>-interview-sarthi.hf.space`
 
 ## Run Locally
 
