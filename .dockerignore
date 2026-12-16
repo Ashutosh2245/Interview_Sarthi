@@ -1,0 +1,14 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+.git/
+.idea/
+.streamlit/
+*.wav
+*.log
+temp_audio/
+sarthi_users.db
+frontend/node_modules/
+frontend/dist/
+.env

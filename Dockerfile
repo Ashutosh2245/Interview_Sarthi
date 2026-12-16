@@ -19,11 +19,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
-COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
+# Hugging Face Spaces runs containers as UID 1000
+RUN useradd -m -u 1000 user
+COPY --chown=user:user . .
+COPY --from=frontend-builder --chown=user:user /app/frontend/dist ./frontend/dist
 
-# Hugging Face Spaces uses port 7860; Render injects $PORT
-ENV PORT=7860
+USER user
+ENV HOME=/home/user \
+    PATH="/home/user/.local/bin:$PATH" \
+    PORT=7860
+
 EXPOSE 7860
 
 CMD ["sh", "-c", "uvicorn server:app --host 0.0.0.0 --port ${PORT:-7860}"]
