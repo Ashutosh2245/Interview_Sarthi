@@ -13,7 +13,7 @@ CODING_PROBLEMS_FILE = os.path.join(os.path.dirname(__file__), "coding_problems.
 
 
 def load_questions_db() -> Dict[str, List[str]]:
-    """Loads curated and custom verbal/technical questions from questions.json."""
+    """Loads curated and custom verbal/DSA/domain questions from questions.json."""
     try:
         with open(QUESTIONS_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
@@ -33,8 +33,56 @@ def save_questions_db(db: Dict[str, List[str]]) -> bool:
         return False
 
 
+def get_question_bank_stats() -> Dict[str, Any]:
+    """Returns counts across DSA, Domain, and Coding problem banks."""
+    db = load_questions_db()
+    dsa_cats = [k for k in db.keys() if k.startswith("DSA:")]
+    domain_cats = [k for k in db.keys() if not k.startswith("DSA:")]
+    dsa_count = sum(len(db[k]) for k in dsa_cats)
+    domain_count = sum(len(db[k]) for k in domain_cats)
+    coding_count = len([p for p in load_coding_problems() if p.get("id") != "free_sandbox"])
+    return {
+        "total_questions": dsa_count + domain_count,
+        "dsa_count": dsa_count,
+        "domain_count": domain_count,
+        "coding_count": coding_count,
+        "dsa_categories": sorted(dsa_cats),
+        "domain_categories": sorted(domain_cats),
+        "all_categories": sorted(db.keys()),
+    }
+
+
+def get_random_questions(
+    scope: str = "All 500+ Mix",
+    category: Optional[str] = None,
+    count: int = 5,
+    include_category_tag: bool = True,
+) -> List[str]:
+    """Draws random non-duplicate questions across DSA, Domain, or specific categories."""
+    db = load_questions_db()
+    pool: List[str] = []
+
+    if scope == "DSA Only":
+        cats = [k for k in db if k.startswith("DSA:")]
+    elif scope == "Domain Only":
+        cats = [k for k in db if not k.startswith("DSA:")]
+    elif scope == "Specific Category" and category and category in db:
+        cats = [category]
+    else:
+        cats = list(db.keys())
+
+    for cat in cats:
+        for q in db.get(cat, []):
+            label = f"[{cat}] {q}" if include_category_tag else q
+            pool.append(label)
+
+    if not pool:
+        return []
+    return random.sample(pool, min(count, len(pool)))
+
+
 def add_custom_question(role: str, question_text: str) -> bool:
-    """Adds a new question under a role (creating the role if needed) in questions.json."""
+    """Adds a new question under a role or DSA category in questions.json."""
     role_clean = role.strip()
     q_clean = question_text.strip()
     if not role_clean or not q_clean:
@@ -108,27 +156,6 @@ class QuestionGenerator:
                 "Describe a time you had to explain a complex ML model to a non-technical stakeholder.",
                 "How do you validate the performance of a recommendation system?",
             ],
-            "java": [
-                "Explain the internal working of ConcurrentHashMap in Java.",
-                "What are the new features introduced in Java 17 or 21 that you have used?",
-                "How does the JVM handle Garbage Collection for Short-lived vs Long-lived objects?",
-                "Difference between optimistic and pessimistic locking in JPA/Hibernate.",
-                "How would you implement a custom ThreadPool in a Spring Boot application?",
-            ],
-            "python": [
-                "What are Python Decorators and how do they modify function behavior at runtime?",
-                "Explain the Global Interpreter Lock (GIL) and its impact on multi-threading.",
-                "How does Python's 'Memory Management' handle reference counting and cycles?",
-                "What is the difference between @staticmethod and @classmethod?",
-                "How do you optimize a slow Python script using profiling tools?",
-            ],
-            "frontend": [
-                "Explain the reconciliation process and Virtual DOM in React.",
-                "How do you optimize the First Contentful Paint (FCP) of a web application?",
-                "What is the difference between Redux Thunk and Redux Saga for side-effect management?",
-                "How do you handle Cross-Browser compatibility issues in modern CSS?",
-                "Explain the concept of Code Splitting and Lazy Loading.",
-            ],
         }
 
     def generate(
@@ -152,7 +179,7 @@ class QuestionGenerator:
                 Candidate's resume highlights: {resume_text[:1500] if resume_text else "General technical screening"}
 
                 REQUIREMENTS:
-                1. Majority of questions should be deeply technical based on the role and resume.
+                1. Include a sharp mix of DSA logic and domain-specific technical depth.
                 2. Include at least 1 System Design / Architecture challenge if count >= 3.
                 3. Include 1 behavioral/leadership scenario if count >= 4.
                 4. NO numbering. NO introduction. NO extra commentary.
@@ -178,17 +205,16 @@ class QuestionGenerator:
             except Exception as e:
                 logger.warning(f"AI Generation failed, switching to Curated Fallback: {e}")
 
-        # Phase 2: Match from questions.json first
+        # Phase 2: Match from 500+ bank in questions.json
         db = load_questions_db()
         for bank_role, qs in db.items():
             if any(tok in bank_role.lower() for tok in role_lower.split() if len(tok) > 2):
-                sampled = random.sample(qs, min(count, len(qs)))
-                return sampled
+                return random.sample(qs, min(count, len(qs)))
 
-        # Phase 3: Built-in fallback keywords
-        for key, qs in self.fallback_questions.items():
-            if key in role_lower:
-                return qs[:count]
+        # Phase 3: Random sample across all questions
+        random_pool = get_random_questions("All 500+ Mix", count=count, include_category_tag=True)
+        if random_pool:
+            return random_pool
 
         base = self.fallback_questions["software engineer"]
         return (base * ((count // len(base)) + 1))[:count]
@@ -200,15 +226,31 @@ def get_questions(
     client_key: str = "",
     count: int = 5,
     difficulty: str = "Mixed",
-    source_mode: str = "AI Personalized",
+    source_mode: str = "Random 500+ Mix (DSA + Domain)",
     bank_role: Optional[str] = None,
     custom_questions: Optional[List[str]] = None,
 ) -> List[str]:
-    """Resolves interview questions from AI, Curated Bank, Custom selection, or Mixed."""
+    """Resolves interview questions from 500+ Random Mix, DSA, Domain, AI, or Custom selection."""
     custom_list = [q.strip() for q in (custom_questions or []) if q and q.strip()]
+    remaining = max(0, count - len(custom_list))
 
     if source_mode == "Custom Selection Only" and custom_list:
         return custom_list[:count]
+
+    if source_mode == "Random 500+ Mix (DSA + Domain)":
+        picked = get_random_questions("All 500+ Mix", count=remaining, include_category_tag=True) if remaining else []
+        return (custom_list + picked)[:count]
+
+    if source_mode == "Random DSA Questions":
+        picked = get_random_questions("DSA Only", count=remaining, include_category_tag=True) if remaining else []
+        return (custom_list + picked)[:count]
+
+    if source_mode == "Random Domain Questions":
+        if bank_role and bank_role != "All Domains (Random)":
+            picked = get_random_questions("Specific Category", category=bank_role, count=remaining, include_category_tag=True)
+        else:
+            picked = get_random_questions("Domain Only", count=remaining, include_category_tag=True)
+        return (custom_list + picked)[:count]
 
     if source_mode == "Curated Question Bank":
         db = load_questions_db()
@@ -219,9 +261,8 @@ def get_questions(
         combined = custom_list + [q for q in selected if q not in custom_list]
         return combined[:count] if combined else QuestionGenerator(client_key).generate(role, resume_text, count, difficulty)
 
-    # AI Personalized or Hybrid Mix (prepend custom questions if user added any)
-    remaining = max(1, count - len(custom_list))
+    # AI Personalized
     gen = QuestionGenerator(client_key)
-    ai_qs = gen.generate(role, resume_text, count=remaining, difficulty=difficulty)
+    ai_qs = gen.generate(role, resume_text, count=max(1, remaining), difficulty=difficulty) if remaining else []
     combined = custom_list + [q for q in ai_qs if q not in custom_list]
     return combined[:count]
