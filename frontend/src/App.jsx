@@ -98,21 +98,35 @@ export default function App() {
 
             <div className="glass-card" style={{ padding: "12px 14px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <div
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: "50%",
-                    background: "linear-gradient(135deg, #00E5FF, #6366F1)",
-                    color: "#050814",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: 800,
-                  }}
-                >
-                  {initials}
-                </div>
+                {user.avatar_url ? (
+                  <img
+                    src={user.avatar_url}
+                    alt={user.full_name}
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: "50%",
+                      border: "2px solid #00E5FF",
+                      objectFit: "cover",
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: "50%",
+                      background: "linear-gradient(135deg, #00E5FF, #6366F1)",
+                      color: "#050814",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontWeight: 800,
+                    }}
+                  >
+                    {initials}
+                  </div>
+                )}
                 <div style={{ overflow: "hidden" }}>
                   <div style={{ fontWeight: 700, fontSize: "0.92rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {user.full_name}
@@ -204,7 +218,7 @@ export default function App() {
                   <div className="status-pill"><span className="pulse-dot" /> Real-Time Multi-Language IDE</div>
                   <h1 className="hero-title">💻 Interview Sarthi — Live Coding Studio</h1>
                   <p className="hero-sub">
-                    Compile, test, and benchmark Python, JavaScript, Java, C++, and SQL in real time with Llama 3.3 Complexity Coaching.
+                    Compile, test, and benchmark Python, JavaScript, Java, C++, and SQL in real time with Sarthi AI Complexity Coaching.
                   </p>
                 </div>
 

@@ -9,7 +9,7 @@ import tempfile
 import time
 from typing import Any, Dict, List, Optional
 
-from groq import Groq
+import llm_client
 
 
 def get_available_runtimes() -> Dict[str, Dict[str, Any]]:
@@ -505,8 +505,6 @@ def ai_review_code(
     if not api_key:
         return "⚠️ `GROQ_API_KEY` not configured. Live code execution works offline, and AI review activates once the API key is set."
 
-    client = Groq(api_key=api_key)
-
     if mode == "hint":
         prompt = f"""
         You are Interview Sarthi, a helpful senior technical interviewer.
@@ -559,8 +557,8 @@ def ai_review_code(
         """
 
     try:
-        response = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+        return llm_client.chat_completion(
+            api_key=api_key,
             messages=[
                 {"role": "system", "content": "You are Interview Sarthi, an elite technical coding coach."},
                 {"role": "user", "content": prompt},
@@ -568,7 +566,6 @@ def ai_review_code(
             temperature=0.3,
             max_tokens=900,
         )
-        return response.choices[0].message.content
     except Exception as exc:
         return f"AI Code Copilot unavailable: {exc}"
 
@@ -583,7 +580,6 @@ def generate_coding_problem(
     if not api_key:
         return None
 
-    client = Groq(api_key=api_key)
     prompt = f"""
     Create a crisp, interview-grade coding problem for a {role} candidate.
     Topic: {topic}
@@ -613,16 +609,15 @@ def generate_coding_problem(
     Make sure `input` in `test_cases` is a JSON list of arguments matching the parameters of `solve(...)`, and `expected` is the exact return value.
     """
     try:
-        resp = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+        raw = llm_client.chat_completion(
+            api_key=api_key,
             messages=[
                 {"role": "system", "content": "Output only valid JSON."},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.5,
             max_tokens=1100,
-        )
-        raw = resp.choices[0].message.content.strip()
+        ).strip()
         raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.MULTILINE).strip()
         data = json.loads(raw)
         data["id"] = f"ai_{int(time.time())}"

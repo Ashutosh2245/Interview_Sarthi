@@ -43,6 +43,9 @@ def init_auth_db() -> None:
                 salt TEXT NOT NULL,
                 target_role TEXT DEFAULT 'Software Engineer',
                 experience_level TEXT DEFAULT 'Fresher / Student',
+                google_sub TEXT,
+                avatar_url TEXT,
+                auth_provider TEXT DEFAULT 'local',
                 created_at TEXT NOT NULL,
                 last_login TEXT
             );
@@ -63,6 +66,16 @@ def init_auth_db() -> None:
             );
             """
         )
+        conn.commit()
+        for col_sql in (
+            "ALTER TABLE users ADD COLUMN google_sub TEXT",
+            "ALTER TABLE users ADD COLUMN avatar_url TEXT",
+            "ALTER TABLE users ADD COLUMN auth_provider TEXT DEFAULT 'local'",
+        ):
+            try:
+                conn.execute(col_sql)
+            except sqlite3.OperationalError:
+                pass
         conn.commit()
     finally:
         conn.close()
@@ -201,6 +214,63 @@ def ensure_demo_user() -> Dict[str, Any]:
     }
 
 
+def upsert_google_user(
+    email: str,
+    full_name: str,
+    google_sub: str,
+    avatar_url: str = "",
+) -> Dict[str, Any]:
+    """Finds or creates an Interview Sarthi account from verified Google profile data."""
+    init_auth_db()
+    email_clean = email.strip().lower()
+    name_clean = (full_name or email_clean.split("@")[0]).strip()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    conn = _get_conn()
+    try:
+        row = conn.execute(
+            "SELECT * FROM users WHERE google_sub = ? OR email = ?",
+            (google_sub, email_clean),
+        ).fetchone()
+        if row:
+            conn.execute(
+                """
+                UPDATE users
+                SET last_login = ?, google_sub = COALESCE(google_sub, ?),
+                    avatar_url = COALESCE(NULLIF(?, ''), avatar_url),
+                    full_name = COALESCE(NULLIF(?, ''), full_name)
+                WHERE id = ?
+                """,
+                (now, google_sub, avatar_url, name_clean, row["id"]),
+            )
+            conn.commit()
+            return get_user_by_id(row["id"]) or dict(row)
+
+        base_uname = re.sub(r"[^a-z0-9_]", "_", email_clean.split("@")[0])[:18] or "sarthi_user"
+        if len(base_uname) < 3:
+            base_uname = f"u_{base_uname}"
+        uname = base_uname
+        suffix = 1
+        while conn.execute("SELECT 1 FROM users WHERE username = ?", (uname,)).fetchone():
+            uname = f"{base_uname[:18]}_{suffix}"
+            suffix += 1
+
+        pw_hash, salt = _hash_password(secrets.token_hex(24))
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO users
+            (full_name, username, email, password_hash, salt, target_role, experience_level, google_sub, avatar_url, auth_provider, created_at, last_login)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'google', ?, ?)
+            """,
+            (name_clean, uname, email_clean, pw_hash, salt, "Software Engineer", "Fresher / Student", google_sub, avatar_url, now, now),
+        )
+        conn.commit()
+        return get_user_by_id(cur.lastrowid) or {}
+    finally:
+        conn.close()
+
+
 def save_interview_record(
     user_id: int,
     target_role: str,
@@ -237,6 +307,16 @@ def save_interview_record(
                 datetime.now().strftime("%Y-%m-%d %H:%M"),
             ),
         )
+        conn.commit()
+        for col_sql in (
+            "ALTER TABLE users ADD COLUMN google_sub TEXT",
+            "ALTER TABLE users ADD COLUMN avatar_url TEXT",
+            "ALTER TABLE users ADD COLUMN auth_provider TEXT DEFAULT 'local'",
+        ):
+            try:
+                conn.execute(col_sql)
+            except sqlite3.OperationalError:
+                pass
         conn.commit()
     finally:
         conn.close()

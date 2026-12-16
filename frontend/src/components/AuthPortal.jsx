@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Shield, Sparkles, UserPlus, LogIn, Zap } from "lucide-react";
 import { api } from "../api";
 
@@ -6,6 +6,14 @@ export default function AuthPortal({ stats, onAuthenticated }) {
   const [tab, setTab] = useState("login");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // Google Sign-In state
+  const [googleClientId, setGoogleClientId] = useState(
+    () => import.meta.env.VITE_GOOGLE_CLIENT_ID || localStorage.getItem("sarthi_google_client_id") || ""
+  );
+  const [showGoogleSetup, setShowGoogleSetup] = useState(false);
+  const [manualClientId, setManualClientId] = useState("");
+  const googleBtnRef = useRef(null);
 
   // Login state
   const [identifier, setIdentifier] = useState("");
@@ -19,6 +27,110 @@ export default function AuthPortal({ stats, onAuthenticated }) {
   const [experienceLevel, setExperienceLevel] = useState("Fresher / Student");
   const [regPw, setRegPw] = useState("");
   const [regPw2, setRegPw2] = useState("");
+
+  useEffect(() => {
+    api
+      .googleConfig()
+      .then((cfg) => {
+        if (cfg?.enabled && cfg?.client_id) {
+          setGoogleClientId(cfg.client_id);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!googleClientId) return;
+
+    let attempts = 0;
+    const initGoogle = () => {
+      const g = window.google?.accounts?.id;
+      if (!g || !googleBtnRef.current) {
+        if (attempts < 15) {
+          attempts += 1;
+          setTimeout(initGoogle, 250);
+        }
+        return;
+      }
+
+      g.initialize({
+        client_id: googleClientId,
+        ux_mode: "popup",
+        callback: async (response) => {
+          if (!response?.credential) return;
+          setError("");
+          setLoading(true);
+          try {
+            const res = await api.googleLogin({
+              credential: response.credential,
+              client_id: googleClientId,
+            });
+            onAuthenticated(res.user);
+          } catch (err) {
+            setError(err.message);
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+
+      googleBtnRef.current.innerHTML = "";
+      g.renderButton(googleBtnRef.current, {
+        type: "standard",
+        theme: "filled_black",
+        size: "large",
+        shape: "pill",
+        text: "continue_with",
+        width: 340,
+      });
+    };
+
+    initGoogle();
+  }, [googleClientId, tab]);
+
+  const handleGooglePopupFallback = () => {
+    if (!googleClientId) {
+      setShowGoogleSetup((v) => !v);
+      return;
+    }
+    const oauth2 = window.google?.accounts?.oauth2;
+    if (!oauth2) {
+      setError("Google Identity script still loading. Try again in a moment.");
+      return;
+    }
+    const tokenClient = oauth2.initTokenClient({
+      client_id: googleClientId,
+      scope: "openid email profile",
+      callback: async (resp) => {
+        if (!resp?.access_token) {
+          setError("Google authorization was cancelled or blocked.");
+          return;
+        }
+        setLoading(true);
+        setError("");
+        try {
+          const res = await api.googleLogin({
+            access_token: resp.access_token,
+            client_id: googleClientId,
+          });
+          onAuthenticated(res.user);
+        } catch (err) {
+          setError(err.message);
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+    tokenClient.requestAccessToken({ prompt: "select_account" });
+  };
+
+  const handleSaveClientId = () => {
+    const clean = manualClientId.trim();
+    if (!clean) return;
+    localStorage.setItem("sarthi_google_client_id", clean);
+    setGoogleClientId(clean);
+    setShowGoogleSetup(false);
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -84,10 +196,10 @@ export default function AuthPortal({ stats, onAuthenticated }) {
           Full-Stack AI Technical Interviewer, {stats?.total_questions || 645}+ DSA & Domain Questions, Live Multi-Language Compiler & Behavioral Telemetry.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14 }}>
-          <span className="chip">⚡ Llama 3.3 AI Evaluator</span>
+          <span className="chip">⚡ Dynamic Groq AI Copilot</span>
           <span className="chip">📚 {stats?.dsa_count || 235}+ DSA & {stats?.domain_count || 410}+ Domain Qs</span>
           <span className="chip">💻 Python • JS • Java • C++ • SQL IDE</span>
-          <span className="chip">🎥 WebRTC Vision & Voice Ready</span>
+          <span className="chip">🔐 Google OAuth & Account Vault</span>
         </div>
       </div>
 
@@ -99,8 +211,86 @@ export default function AuthPortal({ stats, onAuthenticated }) {
             </div>
             <h2 style={{ marginTop: 12, fontSize: "1.45rem" }}>Candidate & Engineer Access</h2>
             <p style={{ color: "#94A3B8", fontSize: "0.88rem", marginTop: 4 }}>
-              Sign in or register to unlock Guided Interviews, Live Coding Studio & History Vault.
+              Continue with Google, sign in with your account, or use Demo Sandbox.
             </p>
+          </div>
+
+          {/* Google Sign-In Section */}
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, marginBottom: 16 }}>
+            {googleClientId ? (
+              <>
+                <div ref={googleBtnRef} />
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ width: "100%", fontSize: "0.82rem" }}
+                  onClick={handleGooglePopupFallback}
+                  disabled={loading}
+                >
+                  🌐 Continue with Google (OAuth Popup)
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{
+                    width: "100%",
+                    background: "rgba(255, 255, 255, 0.94)",
+                    color: "#0F172A",
+                    fontWeight: 700,
+                  }}
+                  onClick={() => setShowGoogleSetup((v) => !v)}
+                >
+                  <span style={{ fontWeight: 800, color: "#EA4335" }}>G</span> Continue with Google
+                </button>
+                {showGoogleSetup && (
+                  <div
+                    style={{
+                      width: "100%",
+                      padding: 12,
+                      borderRadius: 10,
+                      background: "rgba(6, 10, 23, 0.88)",
+                      border: "1px solid rgba(0, 229, 255, 0.3)",
+                      fontSize: "0.8rem",
+                      color: "#CBD5E1",
+                    }}
+                  >
+                    <div style={{ marginBottom: 6 }}>
+                      Set <code>GOOGLE_CLIENT_ID</code> in Render / Hugging Face environment secrets, or paste your Google OAuth Client ID below:
+                    </div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <input
+                        className="input"
+                        value={manualClientId}
+                        onChange={(e) => setManualClientId(e.target.value)}
+                        placeholder="xxxxx.apps.googleusercontent.com"
+                        style={{ fontSize: "0.78rem", padding: "7px 9px" }}
+                      />
+                      <button type="button" className="btn btn-primary" onClick={handleSaveClientId}>
+                        Enable
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              margin: "12px 0 16px 0",
+              color: "#64748B",
+              fontSize: "0.78rem",
+            }}
+          >
+            <div style={{ flex: 1, height: 1, background: "rgba(148,163,184,0.22)" }} />
+            <span>OR USE CREDENTIALS</span>
+            <div style={{ flex: 1, height: 1, background: "rgba(148,163,184,0.22)" }} />
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 18 }}>

@@ -1,13 +1,15 @@
+import json
 import os
 import re
 import time
+import urllib.parse
+import urllib.request
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from groq import Groq
 from pydantic import BaseModel
 
 import ai_eval as eval_mod
@@ -15,6 +17,7 @@ import auth as auth_mod
 import compiler as comp_mod
 import feedback as fb_mod
 import fluency
+import llm_client
 import questions as q_gen
 import resume as res_mod
 
@@ -62,6 +65,22 @@ def _resolve_api_key(header_key: Optional[str] = None) -> str:
     return ""
 
 
+def _resolve_google_client_id() -> str:
+    env_cid = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    if env_cid:
+        return env_cid
+    env_file = os.path.join(os.path.dirname(__file__), ".env")
+    if os.path.exists(env_file):
+        try:
+            with open(env_file, "r", encoding="utf-8") as f:
+                m = re.search(r'^\s*GOOGLE_CLIENT_ID\s*=\s*["\']?([^"\'\r\n]+)["\']?', f.read(), re.MULTILINE)
+                if m:
+                    return m.group(1).strip()
+        except Exception:
+            pass
+    return ""
+
+
 # --- Pydantic Schemas ---
 class RegisterPayload(BaseModel):
     full_name: str
@@ -75,6 +94,12 @@ class RegisterPayload(BaseModel):
 class LoginPayload(BaseModel):
     identifier: str
     password: str
+
+
+class GoogleAuthPayload(BaseModel):
+    credential: Optional[str] = None
+    access_token: Optional[str] = None
+    client_id: Optional[str] = None
 
 
 class HistoryRecordPayload(BaseModel):
@@ -199,6 +224,68 @@ def api_demo_login():
     return {"message": "Demo sandbox activated", "user": user}
 
 
+@app.get("/api/auth/google/config")
+def api_google_config():
+    cid = _resolve_google_client_id()
+    return {"enabled": bool(cid), "client_id": cid}
+
+
+@app.post("/api/auth/google")
+def api_google_auth(payload: GoogleAuthPayload):
+    expected_cid = _resolve_google_client_id() or (payload.client_id or "").strip()
+
+    try:
+        if payload.credential:
+            qs = urllib.parse.urlencode({"id_token": payload.credential})
+            req = urllib.request.Request(f"https://oauth2.googleapis.com/tokeninfo?{qs}")
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                info = json.loads(resp.read().decode("utf-8"))
+
+            if expected_cid and info.get("aud") != expected_cid:
+                raise HTTPException(status_code=401, detail="Google token audience mismatch.")
+            if str(info.get("email_verified", "")).lower() != "true":
+                raise HTTPException(status_code=401, detail="Google email is not verified.")
+
+            email = info.get("email", "")
+            full_name = info.get("name", "")
+            sub = info.get("sub", "")
+            picture = info.get("picture", "")
+
+        elif payload.access_token:
+            req = urllib.request.Request(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {payload.access_token}"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                info = json.loads(resp.read().decode("utf-8"))
+
+            if not info.get("email_verified", True):
+                raise HTTPException(status_code=401, detail="Google email is not verified.")
+
+            email = info.get("email", "")
+            full_name = info.get("name", "")
+            sub = info.get("sub", "")
+            picture = info.get("picture", "")
+        else:
+            raise HTTPException(status_code=400, detail="Missing Google credential or access_token.")
+
+        if not email or not sub:
+            raise HTTPException(status_code=401, detail="Incomplete Google profile payload.")
+
+        user = auth_mod.upsert_google_user(
+            email=email,
+            full_name=full_name,
+            google_sub=sub,
+            avatar_url=picture,
+        )
+        return {"message": f"Signed in with Google as {user.get('full_name')}", "user": user}
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail=f"Google authentication failed: {exc}")
+
+
 @app.get("/api/history/{user_id}")
 def api_get_history(user_id: int):
     return {"records": auth_mod.get_user_history(user_id)}
@@ -237,16 +324,16 @@ async def api_resume_ats(
 
     if api_key:
         try:
-            client = Groq(api_key=api_key)
             ats_prompt = (
                 f"Act as an ATS Expert. Analyze this resume for the role: {target_role}. "
                 "Output format strictly: Score: [0-100] | Feedback: [Max 50 words]."
             )
-            res = client.chat.completions.create(
-                model="llama-3.1-8b-instant",
+            content = llm_client.chat_completion(
+                api_key=api_key,
                 messages=[{"role": "user", "content": ats_prompt + "\n\n" + extracted_text[:2500]}],
+                temperature=0.3,
+                max_tokens=200,
             )
-            content = res.choices[0].message.content
             score_part = content.split("|")[0]
             digits = "".join(filter(str.isdigit, score_part))
             score = max(0, min(100, int(digits))) if digits else 75

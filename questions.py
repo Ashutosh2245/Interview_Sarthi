@@ -5,7 +5,7 @@ import random
 import shutil
 import tempfile
 from typing import Any, Dict, List, Optional
-from groq import Groq
+import llm_client
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -148,14 +148,6 @@ def save_custom_coding_problem(problem: Dict[str, Any]) -> bool:
 class QuestionGenerator:
     def __init__(self, api_key: Optional[str]):
         self.api_key = api_key
-        if api_key:
-            try:
-                self.client = Groq(api_key=api_key)
-            except Exception as e:
-                logger.error(f"Failed to initialize Groq Client: {e}")
-                self.client = None
-        else:
-            self.client = None
 
         self.fallback_questions = {
             "software engineer": [
@@ -184,7 +176,7 @@ class QuestionGenerator:
         logger.info(f"Generating {count} {difficulty} questions for: {role}")
         role_lower = role.lower()
 
-        if self.client:
+        if self.api_key:
             try:
                 prompt = f"""
                 You are Interview Sarthi, an Elite Technical Interviewer at a top tech company.
@@ -202,8 +194,8 @@ class QuestionGenerator:
                 5. Separate questions ONLY with a pipe symbol '|'.
                 """
 
-                response = self.client.chat.completions.create(
-                    model="llama-3.3-70b-versatile",
+                raw_content = llm_client.chat_completion(
+                    api_key=self.api_key,
                     messages=[
                         {"role": "system", "content": "You are Interview Sarthi, a senior technical recruiter."},
                         {"role": "user", "content": prompt},
@@ -211,8 +203,6 @@ class QuestionGenerator:
                     temperature=0.6,
                     max_tokens=900,
                 )
-
-                raw_content = response.choices[0].message.content
                 questions = [q.strip() for q in raw_content.split("|") if len(q.strip()) > 15]
                 if len(questions) >= count:
                     return questions[:count]

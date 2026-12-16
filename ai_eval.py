@@ -1,5 +1,5 @@
 import re
-from groq import Groq
+import llm_client
 
 
 def evaluate_answer(client_key, question, answer, role):
@@ -14,8 +14,6 @@ def evaluate_answer(client_key, question, answer, role):
             "### 💡 Tip\n"
             "Configure `GROQ_API_KEY` to unlock full AI technical scoring and model answers."
         )
-
-    client = Groq(api_key=client_key)
 
     prompt = f"""
     You are Interview Sarthi, an Elite Technical Interviewer. Evaluate the candidate's response for a {role} role.
@@ -40,15 +38,15 @@ def evaluate_answer(client_key, question, answer, role):
     """
 
     try:
-        response = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+        return llm_client.chat_completion(
+            api_key=client_key,
             messages=[
                 {"role": "system", "content": "You are Interview Sarthi, a professional technical career coach."},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.4,
+            max_tokens=900,
         )
-        return response.choices[0].message.content
     except Exception as e:
         return f"### 🎯 Technical Score: 6/10\n\nAI Critique currently unavailable: {str(e)}"
 

@@ -547,7 +547,7 @@ export default function InterviewArena({
           <ul style={{ lineHeight: 1.85, color: "#CBD5E1" }}>
             <li><b>Browser Webcam & Mic:</b> Enable camera and live speech transcription directly in your browser, or type answers anytime.</li>
             <li><b>Live Coding Rounds:</b> Compile Python, JavaScript, Java, C++, or SQL against automated test cases.</li>
-            <li><b>Instant Llama 3.3 Feedback:</b> Every round is graded with missing concepts and Big-O optimization tips.</li>
+            <li><b>Instant Sarthi AI Feedback:</b> Every round is graded with missing concepts and Big-O optimization tips.</li>
           </ul>
         </div>
 

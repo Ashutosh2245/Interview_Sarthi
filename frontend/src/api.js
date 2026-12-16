@@ -24,6 +24,9 @@ export const api = {
   login: (payload) =>
     request("/api/auth/login", { method: "POST", headers: getHeaders(), body: JSON.stringify(payload) }),
   demoLogin: () => request("/api/auth/demo", { method: "POST", headers: getHeaders() }),
+  googleConfig: () => request("/api/auth/google/config"),
+  googleLogin: (payload) =>
+    request("/api/auth/google", { method: "POST", headers: getHeaders(), body: JSON.stringify(payload) }),
   getHistory: (userId) => request(`/api/history/${userId}`),
   saveHistory: (payload) =>
     request("/api/history", { method: "POST", headers: getHeaders(), body: JSON.stringify(payload) }),
